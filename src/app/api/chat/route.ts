@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { askAi, offlineReply, type AiTurn } from '@/lib/ai';
 import { getAiConfig, getMqttConfig } from '@/lib/config';
-import { stripEmoji } from '@/lib/text';
+import { stripForSpeech } from '@/lib/text';
 import { publish } from '@/lib/mqtt-bridge';
 
 export const runtime = 'nodejs';
@@ -49,7 +49,7 @@ export async function POST(request: Request) {
       // ส่งข้อความที่ตัดอิโมจิแล้วให้หุ่น เพราะหุ่นจะเอาไปอ่านออกเสียงต่อ
       {
         topic: topics.speech,
-        payload: { text: stripEmoji(reply.speech), face: reply.face, lang: 'th-TH', ts: Date.now() },
+        payload: { text: stripForSpeech(reply.speech), face: reply.face, lang: 'th-TH', ts: Date.now() },
       },
     ];
     if (reply.motion) {

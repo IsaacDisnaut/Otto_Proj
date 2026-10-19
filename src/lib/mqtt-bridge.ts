@@ -65,7 +65,7 @@ function emitStatus(extra?: { error?: string }) {
   });
 }
 
-type EventKind = 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'other';
+type EventKind = 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'weather' | 'other';
 
 function classify(topic: string, cfg: MqttConfig): EventKind {
   const t = cfg.topics;
@@ -75,6 +75,7 @@ function classify(topic: string, cfg: MqttConfig): EventKind {
   if (topic === t.status) return 'status';
   if (topic === t.motion) return 'motion';
   if (topic === t.speech) return 'speech';
+  if (topic === t.weather) return 'weather';
   return 'other';
 }
 
@@ -90,7 +91,7 @@ function safeJson(payload: string): unknown | null {
 
 function inboundTopics(cfg: MqttConfig): string[] {
   const t = cfg.topics;
-  return Array.from(new Set([t.chatIn, t.faceState, t.status].filter(Boolean)));
+  return Array.from(new Set([t.chatIn, t.faceState, t.status, t.weather].filter(Boolean)));
 }
 
 const TLS_PORTS = new Set([8883, 8884, 8886, 443]);

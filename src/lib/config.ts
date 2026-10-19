@@ -88,6 +88,8 @@ export interface MqttConfig {
     motion: string;
     speech: string;
     controlOut: string;
+    /** รายงานสภาพอากาศที่ส่งเข้ามา เว็บจะขึ้นในแชทและให้หุ่นพูดอัตโนมัติ */
+    weather: string;
   };
   qos: 0 | 1 | 2;
   retain: boolean;
@@ -188,6 +190,7 @@ export function getMqttConfig(): MqttConfig {
       motion: (c.TOPIC_CMD || c.TOPIC_MOTION || 'ottobot/cmd').trim(),
       speech: (c.TOPIC_SPEECH || 'ottobot/speech').trim(),
       controlOut: (c.TOPIC_CONTROL_OUT || 'ottobot/control/out').trim(),
+      weather: (c.TOPIC_WEATHER || 'Weather_Forcast').trim(),
     },
     qos: (qos === 1 || qos === 2 ? qos : 0) as 0 | 1 | 2,
     retain: bool(c.RETAIN, false),

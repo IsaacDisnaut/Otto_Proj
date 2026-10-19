@@ -108,7 +108,7 @@ export default function ChatBox({ messages, busy, onSend, onClear, speech }: Cha
             <div style={{ minWidth: 0 }}>
               <div className="bubble">{m.text}</div>
               <div className="msg-meta" style={m.role === 'user' ? { justifyContent: 'flex-end' } : undefined}>
-                <span>{timeText(m.ts)}</span>
+                {m.ts ? <span>{timeText(m.ts)}</span> : null}
                 {m.role === 'robot' ? <span className="msg-tag">📡 จากหุ่นยนต์</span> : null}
                 {m.face && m.role !== 'user' ? (
                   <span className="msg-tag">

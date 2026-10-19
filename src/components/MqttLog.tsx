@@ -18,6 +18,7 @@ const KIND_LABEL: Record<LogEntry['kind'], string> = {
   status: 'สถานะ',
   motion: 'ท่าทาง',
   speech: 'คำพูด',
+  weather: 'อากาศ',
   other: 'อื่น ๆ',
 };
 

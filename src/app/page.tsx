@@ -9,6 +9,7 @@ import { motionLabelTh } from '@/lib/motions';
 import { useMqttBridge } from '@/hooks/useMqttBridge';
 import { useStt, useTts } from '@/hooks/useSpeech';
 import type { PublicConfig } from '@/lib/config';
+import { stripForSpeech } from '@/lib/text';
 import { isFace, type BridgeEvent, type ChatMessage, type Face, type MotionPayload } from '@/lib/types';
 
 const uid = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -18,7 +19,13 @@ const WELCOME: ChatMessage = {
   role: 'assistant',
   text:
     'สวัสดีครับ ผมออตโต้! 🤖\nคุยกับผมได้ทั้งพิมพ์และพูด (กดปุ่มไมโครโฟน) ผมจะตอบกลับพร้อมขยับตัวและเปลี่ยนสีหน้าให้ดูด้วยครับ',
-  ts: Date.now(),
+  // ตั้ง 0 ไว้ก่อน ห้ามใช้ Date.now() ที่นี่
+  // ค่านี้ถูกคำนวณตอนโมดูลโหลด ถ้าเป็นเวลาจริง เซิร์ฟเวอร์กับเบราว์เซอร์จะได้ไม่เท่ากัน
+  // แล้ว React จะฟ้อง hydration mismatch (เวลาต่างกันหนึ่งวินาที)
+  // นอกจากนี้ toLocaleTimeString ตอน SSR ยังใช้ timezone ของเซิร์ฟเวอร์
+  // ถ้า deploy บนคลาวด์ที่เป็น UTC เวลาจะเพี้ยนไปเจ็ดชั่วโมง
+  // เวลาจริงถูกเติมให้หลัง mount ใน useEffect ด้านล่าง
+  ts: 0,
   face: 'happy',
 };
 
@@ -94,6 +101,13 @@ export default function Page() {
   useEffect(() => {
     void loadConfig();
   }, [loadConfig]);
+
+  // เติมเวลาจริงให้ข้อความต้อนรับ ทำหลัง mount เท่านั้นเพื่อไม่ให้ชนกับ SSR
+  useEffect(() => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === 'welcome' && m.ts === 0 ? { ...m, ts: Date.now() } : m)),
+    );
+  }, []);
 
   /* --------------------------- ส่งข้อความไปยัง AI --------------------------- */
 
@@ -176,6 +190,8 @@ export default function Page() {
   sendToAiRef.current = sendToAi;
   const autoReplyRef = useRef(autoReplyToRobot);
   autoReplyRef.current = autoReplyToRobot;
+  // publish ถูกประกาศหลัง handleBridgeEvent จึงต้องอ้างผ่าน ref
+  const publishRef = useRef<(body: Record<string, unknown>, note?: string) => void>(() => {});
 
   /* ------------------------ รับข้อความจาก MQTT (SSE) ------------------------ */
 
@@ -197,6 +213,27 @@ export default function Page() {
             setFaceSource('mqtt');
           }
           if (autoReplyRef.current) void sendToAiRef.current(text, 'robot');
+          return;
+        }
+
+        /* รายงานสภาพอากาศ → ขึ้นในแชทตามรูปแบบเดิม แล้วให้หุ่นพูดแบบล้างสัญลักษณ์ */
+        case 'weather': {
+          const text = textFromPayload(event.payload, event.json);
+          if (!text) return;
+          const f = faceFromPayload(event.payload, event.json);
+          pushMessage({ role: 'robot', text, fromMqtt: true, face: f ?? undefined });
+          if (f) {
+            setFace(f);
+            setFaceSource('mqtt');
+          }
+
+          // หุ่นอ่าน markdown และหน่วยวัดไม่ได้ ต้องล้างให้เหลือแต่คำพูด
+          const spoken = stripForSpeech(text);
+          if (spoken) {
+            publishRef.current({ target: 'speech', text: spoken, face: f ?? undefined });
+            if (ttsRef.current.enabled) ttsRef.current.speak(spoken);
+          }
+          // ไม่ส่งให้ AI ตอบ เพราะเป็นรายงาน ไม่ใช่คำถาม
           return;
         }
 
@@ -269,6 +306,8 @@ export default function Page() {
     },
     [pushMessage],
   );
+
+  publishRef.current = publish;
 
   const handleMotion = useCallback(
     (motion: MotionPayload, nextFace?: Face) => {

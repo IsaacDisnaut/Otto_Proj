@@ -94,7 +94,7 @@ export type BridgeEvent =
       topic: string;
       payload: string;
       json: unknown | null;
-      kind: 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'other';
+      kind: 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'weather' | 'other';
       ts: number;
     };
 

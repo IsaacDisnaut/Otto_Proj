@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { getMqttConfig } from '@/lib/config';
 import { publish } from '@/lib/mqtt-bridge';
 import { sanitizeMotion } from '@/lib/ai';
-import { stripEmoji } from '@/lib/text';
+import { stripForSpeech } from '@/lib/text';
 import { isFace } from '@/lib/types';
 
 export const runtime = 'nodejs';
@@ -49,7 +49,10 @@ export async function POST(request: Request) {
     }
     case 'speech': {
       topic = topic || cfg.topics.speech;
-      const text = stripEmoji((body.text ?? '').toString());
+      // ล้างทุกครั้งที่ขอบนี้ หุ่นจะไม่ได้ยิน markdown หรือสัญลักษณ์เลย
+      // ไม่ว่าคำพูดจะมาจาก AI, ปุ่มบนหน้าเว็บ หรือรายงานอากาศ
+      // (ฟังก์ชันนี้เรียกซ้ำได้ ข้อความที่ล้างมาแล้วจะไม่เปลี่ยนอีก)
+      const text = stripForSpeech((body.text ?? '').toString());
       if (!text) return NextResponse.json({ ok: false, error: 'ไม่มีข้อความที่จะให้พูด' }, { status: 400 });
       payload = { text, face: isFace(body.face) ? body.face : undefined, lang: 'th-TH', ts: Date.now() };
       break;
