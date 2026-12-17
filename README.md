@@ -293,6 +293,3 @@ src/
     motions.ts        ← รายการคำสั่งท่าทาง 13 แบบ
     face-patterns.ts  ← ลายหน้า LED 16×8
 ```
-
-#   I O T _ W E B _ P L A T F O R M  
- 
