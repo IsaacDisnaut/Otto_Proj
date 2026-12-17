@@ -7,3 +7,20 @@ next-env.d.ts
 config/*.local.txt
 CLAUDE.md
 config/mqtt.txt
+otto.ino
+
+# Python voice client
+python/.venv/
+python/.venv-win/
+python/secrets_local.py
+
+# ฐานข้อมูล IntelliSense ของ VS Code (C/C++) ใหญ่หลายร้อย MB
+.vscode/*.DB*
+.vscode/*.db*
+.vscode/browse.*
+__pycache__/
+
+# ค่าลับของเฟิร์มแวร์
+OttoBot/secrets.h
+/secrets.h
+tempCodeRunnerFile.*

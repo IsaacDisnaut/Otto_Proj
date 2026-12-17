@@ -116,6 +116,22 @@ export default function Page() {
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
 
+  // หุ่นแจ้งว่ามอเตอร์เริ่มขยับแล้ว (อาจมาถึงก่อนหรือหลังคำตอบของ /api/chat ก็ได้)
+  const startedIds = useRef(new Set<string>());
+  const startWaiters = useRef(new Map<string, () => void>());
+  const waitMotionStart = useCallback((id: string) => {
+    if (startedIds.current.has(id)) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        startWaiters.current.delete(id);
+        resolve();
+      };
+      const timer = setTimeout(done, 4000); // หุ่นไม่ตอบ (เช่น ปิดอยู่) ก็พูดไปเลย
+      startWaiters.current.set(id, done);
+    });
+  }, []);
+
   const sendToAi = useCallback(
     async (text: string, from: 'user' | 'robot' = 'user') => {
       const clean = text.trim();
@@ -143,6 +159,7 @@ export default function Page() {
           offline?: boolean;
           aiError?: string | null;
           published?: { topic: string; ok: boolean; error?: string }[];
+          motionId?: string | null;
         };
 
         if (!data.ok || !data.reply) {
@@ -159,7 +176,11 @@ export default function Page() {
         });
         setFace(data.reply.face);
         setFaceSource('ai');
-        if (ttsRef.current.enabled) ttsRef.current.speak(data.reply.speech);
+        if (ttsRef.current.enabled) {
+          ttsRef.current.speak(data.reply.speech, {
+            waitFor: data.motionId ? waitMotionStart(data.motionId) : undefined,
+          });
+        }
 
         if (data.aiError) {
           pushMessage({ role: 'system', text: `เรียก AI ไม่สำเร็จ จึงใช้โหมดออฟไลน์แทน — ${data.aiError}`, error: true });
@@ -183,7 +204,7 @@ export default function Page() {
         busyRef.current = false;
       }
     },
-    [pushMessage],
+    [pushMessage, waitMotionStart],
   );
 
   const sendToAiRef = useRef(sendToAi);
@@ -213,6 +234,17 @@ export default function Page() {
             setFaceSource('mqtt');
           }
           if (autoReplyRef.current) void sendToAiRef.current(text, 'robot');
+          return;
+        }
+
+        /* มอเตอร์เริ่มขยับ → ปล่อยเสียงพูดที่รออยู่ */
+        case 'motionStart': {
+          const id = (event.json as { id?: unknown } | null)?.id;
+          if (typeof id === 'string' && id) {
+            startedIds.current.add(id);
+            if (startedIds.current.size > 50) startedIds.current.delete(startedIds.current.values().next().value as string);
+            startWaiters.current.get(id)?.();
+          }
           return;
         }
 

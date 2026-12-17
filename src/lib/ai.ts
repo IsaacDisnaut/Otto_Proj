@@ -1,13 +1,31 @@
 import { getAiConfig, type AiConfig } from './config';
-import { FACES, isFace, isMotion, type AiReply, type Face, type MotionName, type MotionPayload } from './types';
+import { FACES, ROBOT_SCREENS, isFace, isMotion, type AiReply, type RobotScreen, type Face, type MotionName, type MotionPayload } from './types';
 import { MOTION_COMMANDS, findMotion } from './motions';
+
+/** ข้อมูลสดที่ให้ AI ใช้ตอบ */
+export interface AiContext {
+  weather?: string | null;
+  sensors?: string | null;
+}
+
+/** วันเวลาปัจจุบันในไทย (ไม่ขึ้นกับโซนเวลาของเครื่องเซิร์ฟเวอร์) */
+export function thaiNow(now = new Date()): { date: string; time: string } {
+  const tz = { timeZone: 'Asia/Bangkok' } as const;
+  const date = new Intl.DateTimeFormat('th-TH-u-ca-buddhist', { ...tz, dateStyle: 'full' }).format(now);
+  const [h, m] = new Intl.DateTimeFormat('en-GB', { ...tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .format(now)
+    .split(':')
+    .map(Number);
+  return { date, time: `${h} นาฬิกา ${m} นาที` };
+}
 
 export interface AiTurn {
   role: 'user' | 'assistant';
   content: string;
 }
 
-function systemPrompt(cfg: AiConfig): string {
+function systemPrompt(cfg: AiConfig, { weather, sensors }: AiContext): string {
+  const now = thaiNow();
   const persona =
     cfg.persona ||
     'คุณคือ "ออตโต้" หุ่นยนต์ตัวน้อยที่ร่าเริง เป็นมิตร และชอบช่วยเหลือ พูดภาษาไทยแบบเป็นกันเอง ตอบสั้นกระชับ';
@@ -22,7 +40,9 @@ function systemPrompt(cfg: AiConfig): string {
 {
   "speech": "ข้อความภาษาไทยที่ออตโต้จะพูดออกลำโพง (สั้น เป็นธรรมชาติ ไม่ใส่ emoji)",
   "face": "หนึ่งในนี้: ${FACES.join(' | ')}",
-  "motion": "หนึ่งในคำสั่งท่าทางด้านล่าง หรือ null ถ้าไม่ต้องขยับ"
+  "motion": "หนึ่งในคำสั่งท่าทางด้านล่าง หรือ null ถ้าไม่ต้องขยับ",
+  "weather": true ถ้าผู้ใช้ขอให้รายงานหรือพยากรณ์อากาศ นอกนั้น false,
+  "screen": "room" | "clock" | "weather" | null  (หน้าข้อมูลที่จะแสดงบนจอหุ่น)
 }
 
 คำสั่งท่าทางที่ใช้ได้ (ต้องสะกดตรงตัวเป๊ะ ๆ):
@@ -32,11 +52,31 @@ ${motionList}
 - "motion" ต้องเป็นชื่อคำสั่งจากรายการข้างบนเท่านั้น ห้ามคิดชื่อใหม่ ห้ามส่งมุมข้อต่อ
 - ถ้าไม่จำเป็นต้องขยับ ให้ใส่ "motion": null
 - "speech" ต้องเป็นภาษาไทยเสมอ (ยกเว้นผู้ใช้ขอภาษาอื่น)
+- ถ้าผู้ใช้ถามสภาพอากาศ พยากรณ์อากาศ ฝนจะตกไหม หรืออุณหภูมิข้างนอก (นอกห้อง) ให้ใส่ "weather": true และให้ "speech" บอกสั้น ๆ ว่ากำลังไปดูให้ ห้ามเดาตัวเลขหรือสภาพอากาศเอง ระบบจะรายงานข้อมูลจริงตามมาเอง
+- "screen": ใส่ "room" เมื่อตอบค่าเซนเซอร์หรือสภาพในห้อง, "clock" เมื่อตอบวันที่หรือเวลา, "weather" เมื่อตอบค่าจากรายงานอากาศข้างนอก นอกนั้นใส่ null
 - เลือก "face" ให้เข้ากับอารมณ์ของคำตอบทุกครั้ง
 
 ตัวอย่าง:
 {"speech":"สวัสดีครับ ยินดีที่ได้รู้จัก","face":"happy","motion":"wave"}
-{"speech":"ตอนนี้เป็นเวลาบ่ายสองโมงครับ","face":"neutral","motion":null}`;
+{"speech":"ผมสบายดีครับ ขอบคุณที่ถามนะครับ","face":"happy","motion":null,"screen":null}
+{"speech":"รอแป๊บนะครับ ขอไปดูพยากรณ์อากาศให้","face":"happy","motion":null,"weather":true}
+
+วันเวลาตอนนี้ (ประเทศไทย): ${now.date} เวลา ${now.time}
+ใช้ตอบเมื่อถูกถามวันที่หรือเวลา อ่านเป็นคำพูด เช่น "14 นาฬิกา 5 นาที" ห้ามเขียนแบบ 14:05
+
+ค่าเซนเซอร์ในห้องตอนนี้:
+${sensors ?? 'ยังไม่มีข้อมูล ถ้าถูกถามให้บอกตรง ๆ ว่ายังไม่ได้รับค่าจากเซนเซอร์ ห้ามเดาตัวเลข'}
+ถ้าถามอุณหภูมิ ความชื้น ฝุ่น หรือคุณภาพอากาศโดยไม่ได้บอกว่าข้างนอก ให้ถือว่าถามค่าในห้องนี้ ตอบจากค่าด้านบนเท่านั้นและใส่ "weather": false
+ตอบเฉพาะค่าที่ถาม ถ้าถามรวม ๆ ให้สรุปทุกค่าสั้น ๆ (CO2 เกิน 1000 ควรระบายอากาศ, PM10 เกิน 120 หรือ PM2.5 เกิน 37.5 ไม่ดีต่อสุขภาพ)${
+    weather
+      ? `
+
+รายงานอากาศล่าสุดที่คุณรู้อยู่แล้ว ${weather}
+
+ถ้าผู้ใช้ถามค่าที่มีในรายงานนี้ ให้ตอบจากรายงานได้เลยและใส่ "weather": false ไม่ต้องบอกว่ากำลังไปดู
+ใส่ "weather": true เฉพาะเมื่อขอข้อมูลใหม่/ล่าสุด ขอให้พยากรณ์ หรือถามสิ่งที่ไม่มีในรายงานนี้`
+      : ''
+  }`;
 }
 
 /** ดึงก้อน JSON ออกจากข้อความของโมเดล (เผื่อโมเดลใส่ ``` หรือข้อความนำ) */
@@ -87,19 +127,21 @@ function normalizeReply(parsed: Record<string, unknown> | null, fallbackText: st
   const speech = String(speechRaw ?? '').trim() || fallbackText.trim() || 'ขอโทษครับ ผมยังไม่เข้าใจ';
   const face: Face = isFace(parsed?.face) ? (parsed!.face as Face) : 'neutral';
   const motion = sanitizeMotion(parsed?.motion);
-  if (!motion) return { speech, face };
+  const weather = parsed?.weather === true;
+  const screen = ROBOT_SCREENS.find((x): x is RobotScreen => x === parsed?.screen);
+  if (!motion) return { speech, face, weather, screen };
 
   // สีหน้าที่ AI เลือกไว้ระดับบนสุดคือสีหน้าที่จะแสดงจริง
-  return { speech, face, motion: { motion: motion.motion, face: motion.face ?? face } };
+  return { speech, face, motion: { motion: motion.motion, face: motion.face ?? face }, weather, screen };
 }
 
 /** เรียกผู้ให้บริการ AI ตามที่ตั้งค่าไว้ในไฟล์ config/ai.txt */
-export async function askAi(userText: string, history: AiTurn[] = []): Promise<AiReply> {
+export async function askAi(userText: string, history: AiTurn[] = [], context: AiContext = {}): Promise<AiReply> {
   const cfg = getAiConfig();
   if (!cfg.configured) return offlineReply(userText);
 
   const messages = [
-    { role: 'system' as const, content: systemPrompt(cfg) },
+    { role: 'system' as const, content: systemPrompt(cfg, context) },
     ...history.slice(-cfg.historyLimit),
     { role: 'user' as const, content: userText },
   ];
@@ -170,6 +212,13 @@ export function offlineReply(userText: string): AiReply {
     motion: { motion: id, face },
   });
 
+  if (has('กี่โมง', 'เวลาเท่าไหร่', 'วันที่เท่าไหร่', 'วันที่เท่าไร', 'วันนี้วันอะไร', 'วันนี้วันที่')) {
+    const n = thaiNow();
+    return { speech: `ตอนนี้${n.date} เวลา ${n.time} ครับ`, face: 'happy', screen: 'clock' };
+  }
+  if (has('พยากรณ์', 'สภาพอากาศ', 'อากาศ', 'ฝนจะตก', 'ฝนตก', 'weather')) {
+    return { speech: 'รอแป๊บนะครับ ขอไปดูพยากรณ์อากาศให้', face: 'happy', weather: true };
+  }
   if (has('สวัสดี', 'หวัดดี', 'hello', 'hi', 'ดีจ้า')) return pick('wave', 'สวัสดีครับ ผมออตโต้เองครับ!', 'happy');
   if (has('โบกมือ', 'ทักทาย', 'wave')) return pick('wave', 'สวัสดีครับ!', 'happy');
   if (has('เดินหน้า', 'เดิน', 'forward', 'walk')) return pick('walk', 'เดินไปข้างหน้าครับ', 'neutral');

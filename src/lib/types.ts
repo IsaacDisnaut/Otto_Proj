@@ -94,15 +94,22 @@ export type BridgeEvent =
       topic: string;
       payload: string;
       json: unknown | null;
-      kind: 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'weather' | 'other';
+      kind: 'chat' | 'control' | 'face' | 'status' | 'motion' | 'speech' | 'weather' | 'motionStart' | 'sensor' | 'other';
       ts: number;
     };
+
+export const ROBOT_SCREENS = ['room', 'clock', 'weather'] as const;
+export type RobotScreen = (typeof ROBOT_SCREENS)[number];
 
 export interface AiReply {
   /** ข้อความที่แสดงในแชท / ให้หุ่นพูด */
   speech: string;
   face: Face;
   motion?: MotionPayload;
+  /** true = ผู้ใช้ขอพยากรณ์อากาศ เซิร์ฟเวอร์จะไปขอข้อมูลจาก Node-RED */
+  weather?: boolean;
+  /** หน้าข้อมูลที่ให้หุ่นแสดงบนจอ ระหว่างตอบเรื่องนั้น */
+  screen?: RobotScreen;
   /** ข้อความดิบจากโมเดล (เผื่อ debug) */
   raw?: string;
 }

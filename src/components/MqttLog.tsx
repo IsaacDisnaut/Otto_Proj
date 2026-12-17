@@ -19,6 +19,8 @@ const KIND_LABEL: Record<LogEntry['kind'], string> = {
   motion: 'ท่าทาง',
   speech: 'คำพูด',
   weather: 'อากาศ',
+  motionStart: 'เริ่มขยับ',
+  sensor: 'เซนเซอร์',
   other: 'อื่น ๆ',
 };
 

@@ -78,6 +78,8 @@ export interface TtsConfig {
 
 export interface MqttConfig {
   brokerUrl: string;
+  /** broker ของเซนเซอร์ (แยกจาก broker หลัก) ว่าง = ใช้ broker หลัก */
+  sensorBrokerUrl: string;
   username: string;
   password: string;
   clientId: string;
@@ -90,6 +92,12 @@ export interface MqttConfig {
     controlOut: string;
     /** รายงานสภาพอากาศที่ส่งเข้ามา เว็บจะขึ้นในแชทและให้หุ่นพูดอัตโนมัติ */
     weather: string;
+    /** ขอให้ Node-RED ดึงพยากรณ์อากาศแล้วตอบกลับมาทาง weather */
+    weatherRequest: string;
+    /** หุ่นแจ้งว่ามอเตอร์เริ่มขยับแล้ว ใช้เป็นจังหวะเริ่มพูด */
+    motionStart: string;
+    /** ค่าเซนเซอร์ในห้อง */
+    sensor: string;
   };
   qos: 0 | 1 | 2;
   retain: boolean;
@@ -113,9 +121,19 @@ const num = (v: string | undefined, fallback: number) => {
 const bool = (v: string | undefined, fallback = false) =>
   v == null || v === '' ? fallback : /^(1|true|yes|on)$/i.test(v.trim());
 
+/**
+ * รับได้ทั้ง URL เต็ม (.../chat/completions) และ base URL (เช่น https://host/v1)
+ * ถ้าเป็น base URL จะต่อท้าย /chat/completions ให้อัตโนมัติ
+ */
+function normalizeChatUrl(raw: string): string {
+  const url = raw.trim().replace(/\/+$/, '');
+  if (!url || /\/chat\/completions$/i.test(url)) return url;
+  return `${url}/chat/completions`;
+}
+
 export function getAiConfig(): AiConfig {
   const c = readConfigFile('ai');
-  const providerUrl = (c.PROVIDER_URL || process.env.AI_PROVIDER_URL || '').trim();
+  const providerUrl = normalizeChatUrl(c.PROVIDER_URL || process.env.AI_PROVIDER_URL || '');
   const model = (c.MODEL || process.env.AI_MODEL || '').trim();
   return {
     providerUrl,
@@ -173,6 +191,7 @@ export function getMqttConfig(): MqttConfig {
   const version = num(c.PROTOCOL_VERSION, 4);
   return {
     brokerUrl,
+    sensorBrokerUrl: (c.SENSOR_BROKER_URL ?? 'mqtt://test.mosquitto.org:1883').trim(),
     secure,
     rejectUnauthorized: bool(c.REJECT_UNAUTHORIZED, true),
     protocolVersion: (version === 5 ? 5 : 4) as 4 | 5,
@@ -191,6 +210,9 @@ export function getMqttConfig(): MqttConfig {
       speech: (c.TOPIC_SPEECH || 'ottobot/speech').trim(),
       controlOut: (c.TOPIC_CONTROL_OUT || 'ottobot/control/out').trim(),
       weather: (c.TOPIC_WEATHER || 'Weather_Forcast').trim(),
+      weatherRequest: (c.TOPIC_WEATHER_REQUEST || 'ottobot/weather/request').trim(),
+      motionStart: (c.TOPIC_MOTION_START || 'ottobot/motion/start').trim(),
+      sensor: (c.TOPIC_SENSOR || 'FiboIoT/projectroom1/sensors').trim(),
     },
     qos: (qos === 1 || qos === 2 ? qos : 0) as 0 | 1 | 2,
     retain: bool(c.RETAIN, false),

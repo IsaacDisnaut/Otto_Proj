@@ -246,9 +246,43 @@ async function custom(text: string, cfg: TtsConfig, signal: AbortSignal): Promis
 
 /* --------------------------------- ทางเข้า -------------------------------- */
 
-/** สังเคราะห์เสียงพูดจากข้อความ ตามผู้ให้บริการที่ตั้งไว้ในไฟล์ config/tts.txt */
+/**
+ * ประโยคเดียวกันมักถูกขอพร้อมกันจากหลายที่ (หน้าเว็บ + voice_client.py)
+ * จึงเก็บผลไว้ใช้ร่วมกัน ให้เรียกผู้ให้บริการแค่ครั้งเดียว ไม่งั้นจะโดนจำกัดจำนวนคำขอ (429)
+ */
+const CACHE_MAX = 60;
+const COOLDOWN_MS = 60_000;
+const cache = new Map<string, Promise<SynthResult>>();
+const cooldownUntil = new Map<string, number>();
+
 export async function synthesize(text: string): Promise<SynthResult> {
   const cfg = getTtsConfig();
+  const key = [cfg.provider, cfg.providerUrl, cfg.model, cfg.voice, cfg.lang, cfg.speed, cfg.pitch, text].join('|');
+
+  const hit = cache.get(key);
+  if (hit) return hit;
+
+  const wait = (cooldownUntil.get(cfg.provider) ?? 0) - Date.now();
+  if (wait > 0) {
+    fail(`บริการเสียง ${cfg.provider} จำกัดจำนวนคำขอ (429) พักไว้ก่อน จะลองใหม่ในอีก ${Math.ceil(wait / 1000)} วินาที`);
+  }
+
+  const job = synthesizeUncached(text, cfg);
+  cache.set(key, job);
+  if (cache.size > CACHE_MAX) cache.delete(cache.keys().next().value as string);
+  try {
+    return await job;
+  } catch (err) {
+    cache.delete(key);
+    if (err instanceof Error && /\b429\b/.test(err.message)) {
+      cooldownUntil.set(cfg.provider, Date.now() + COOLDOWN_MS);
+    }
+    throw err;
+  }
+}
+
+/** สังเคราะห์เสียงพูดจากข้อความ ตามผู้ให้บริการที่ตั้งไว้ในไฟล์ config/tts.txt */
+async function synthesizeUncached(text: string, cfg: TtsConfig): Promise<SynthResult> {
   // ตัดอิโมจิทิ้ง ไม่งั้นระบบจะอ่านชื่ออิโมจิออกมาเป็นเสียง
   const clean = stripEmoji(text).slice(0, MAX_CHARS);
   if (!clean) fail('ไม่มีข้อความที่จะอ่าน (เหลือแต่อิโมจิ)');

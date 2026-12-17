@@ -44,6 +44,8 @@ function getRecognitionCtor(): SpeechRecognitionCtor | null {
 /* ---------------------------- อ่านออกเสียง (TTS) ---------------------------- */
 
 export interface TtsOptions {
+  /** รอให้เสร็จก่อนค่อยเริ่มพูด (เช่น รอมอเตอร์เริ่มขยับ) */
+  waitFor?: Promise<unknown>;
   lang?: string;
   rate?: number;
   pitch?: number;
@@ -151,7 +153,12 @@ export function useTts(server?: ServerTtsInfo) {
       setError(null);
 
       if (!serverRef.current?.useServer) {
-        speakWithBrowser(clean, opts);
+        if (!opts.waitFor) speakWithBrowser(clean, opts);
+        else {
+          void opts.waitFor.then(() => {
+            if (run === runRef.current) speakWithBrowser(clean, opts);
+          });
+        }
         return;
       }
 
@@ -178,6 +185,9 @@ export function useTts(server?: ServerTtsInfo) {
           const url = URL.createObjectURL(blob);
           objectUrlRef.current = url;
           const audio = new Audio(url);
+          // เตรียมเสียงไว้ก่อน แล้วรอให้มอเตอร์เริ่มขยับจึงเล่น
+          await opts.waitFor;
+          if (run !== runRef.current) return;
           audioRef.current = audio;
           audio.onended = () => {
             if (run === runRef.current) setSpeaking(false);

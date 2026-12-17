@@ -1,0 +1,15 @@
+{
+    "ROS2.distro": "jazzy",
+    "python.autoComplete.extraPaths": [
+        "/opt/ros/jazzy/lib/python3.12/site-packages"
+    ],
+    "python.analysis.extraPaths": [
+        "/opt/ros/jazzy/lib/python3.12/site-packages"
+    ],
+    "python.defaultInterpreterPath": "${workspaceFolder}\\python\\.venv-win\\Scripts\\python.exe",
+    "code-runner.respectShebang": false,
+    "code-runner.runInTerminal": true,
+    "code-runner.executorMap": {
+        "python": "& \"$workspaceRoot\\python\\.venv-win\\Scripts\\python.exe\" -u"
+    }
+}
